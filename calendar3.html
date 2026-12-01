@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Календарь</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#eef1f7;color:#1d2433;display:flex;flex-direction:column;align-items:center;gap:20px;padding:24px}
+.panel{background:#fff;border-radius:16px;padding:14px 16px;width:min(100%,900px);box-shadow:0 4px 18px rgba(0,0,0,.07);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.panel h3{margin:0;width:100%;font-size:14px;color:#667}
+.panel{display:none}
+body.edit{justify-content:flex-start}
+html{background:transparent}
+body:not(.edit){background:transparent;padding:0;min-height:0;justify-content:center;align-items:center}
+body.edit .panel{display:flex}
+.ttl{cursor:text}
+.ttl[contenteditable="true"]{outline:none;border-bottom:1px dashed rgba(255,255,255,.7)}
+.panel label{font-size:13px;color:#556;display:flex;align-items:center;gap:6px}
+button{font:inherit;font-size:13px;padding:7px 12px;border-radius:10px;border:1px solid #d6dbe6;background:#fafbfd;cursor:pointer}
+button:hover{background:#f0f3fa}
+button.primary{background:#5b7bf0;color:#fff;border-color:#5b7bf0}
+button.primary:hover{background:#4a6ae0}
+button.danger{color:#c0392b}
+input[type=text],select{font:inherit;font-size:13px;padding:7px 10px;border-radius:10px;border:1px solid #d6dbe6;background:#fff}
+
+.cal{--w:560px;position:relative;width:var(--w);max-width:100%;border-radius:calc(var(--w)*.045);overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.25);background:linear-gradient(135deg,#7c9cff,#c3a6ff) center/cover no-repeat;padding:calc(var(--w)*.045);color:#fff}
+.cal::before{content:"";position:absolute;inset:0;background:rgba(12,16,30,var(--dim,.25));pointer-events:none}
+.cal>*{position:relative}
+.top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:calc(var(--w)*.03)}
+.ttl{font-size:calc(var(--w)*.024);font-weight:600;opacity:.9;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+.sub{font-size:calc(var(--w)*.055);font-weight:800;text-shadow:0 2px 10px rgba(0,0,0,.4);line-height:1.1;text-transform:capitalize}
+.nav{display:flex;gap:8px}
+.nav button{background:rgba(255,255,255,.22);border:none;color:#fff;border-radius:50%;width:calc(var(--w)*.065);height:calc(var(--w)*.065);font-size:calc(var(--w)*.03);cursor:pointer;backdrop-filter:blur(4px);padding:0}
+.nav button:hover{background:rgba(255,255,255,.35)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:calc(var(--w)*.013)}
+.wd{text-align:center;font-size:calc(var(--w)*.02);font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.4);padding-bottom:calc(var(--w)*.005)}
+.day{position:relative;aspect-ratio:1/1;border-radius:calc(var(--w)*.025);background-color:rgba(255,255,255,.3);background-size:cover;background-position:center;color:#1d2433;padding:calc(var(--w)*.01);display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.6),0 0 16px rgba(255,255,255,.45);backdrop-filter:blur(6px);transition:transform .15s}
+.day:hover{transform:scale(1.03)}
+.day.empty{background:none;box-shadow:none;cursor:default;backdrop-filter:none}
+.day.empty:hover{transform:none}
+.day.today{box-shadow:0 0 0 2px #5b7bf0,0 0 16px rgba(255,255,255,.6)}
+.dn{font-weight:700;font-size:calc(var(--w)*.03);align-self:flex-start;line-height:1;padding:2px 4px;border-radius:6px}
+.has-img .dn{background:rgba(255,255,255,.88)}
+.dt{font-size:calc(var(--w)*.017);line-height:1.2;background:rgba(255,255,255,.88);border-radius:5px;padding:2px 4px;max-height:50%;overflow:hidden;word-break:break-word}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.open{display:flex}
+.box{background:#fff;border-radius:16px;padding:20px;width:min(100%,380px);display:flex;flex-direction:column;gap:12px}
+.box h4{margin:0;font-size:16px}
+.box label{font-size:13px;color:#556;display:flex;align-items:center;gap:8px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw span{width:28px;height:28px;border-radius:8px;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px #0002}
+.sw span.sel{border-color:#5b7bf0}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.saved{width:100%;display:flex;flex-direction:column;gap:6px}
+.saved .item{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:13px;border:1px solid #e3e8f3;border-radius:10px;padding:6px 10px}
+.saved .btns{display:flex;gap:6px}
+.muted{font-size:13px;color:#889}
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h3>Настройки календаря</h3>
+  <label>Заголовок <input type="text" id="title" placeholder="Мой месяц"></label>
+  <label>Размер
+    <select id="size">
+      <option value="S">Маленький</option>
+      <option value="M">Средний</option>
+      <option value="L">Большой</option>
+    </select>
+  </label>
+  <label>Фон <input type="file" id="bgFile" accept="image/*"></label>
+  <button id="bgClear">Убрать фон</button>
+  <label>Затемнение <input type="range" id="dim" min="0" max="0.7" step="0.05"></label>
+</div>
+
+
+<div class="cal" id="cal">
+  <div class="top">
+    <div>
+      <div class="ttl" id="ttl"></div>
+      <div class="sub" id="month"></div>
+    </div>
+    <div class="nav">
+      <button id="prev">‹</button>
+      <button id="next">›</button>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h4 id="mTitle"></h4>
+    <input type="text" id="mText" placeholder="Подпись (необязательно)">
+    <div class="sw" id="swatches"></div>
+    <label>Свой цвет <input type="color" id="mColor"></label>
+    <label>Прозрачность блока <input type="range" id="mBlockA" min="0" max="1" step="0.05"></label>
+    <div class="sw" id="numSwatches"></div>
+    <label>Цвет числа <input type="color" id="mNumColor"></label>
+    <label>Прозрачность числа <input type="range" id="mNumA" min="0" max="1" step="0.05"></label>
+    <label>Фото дня <input type="file" id="mImg" accept="image/*"></label>
+    <div class="row">
+      <button class="danger" id="mRemoveImg">Убрать фото</button>
+      <button id="mReset">Сбросить день</button>
+    </div>
+    <div class="row">
+      <button id="mCancel">Отмена</button>
+      <button class="primary" id="mSave">Готово</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="calModal">
+  <div class="box">
+    <h4>Календарь</h4>
+    <label>Заголовок <input type="text" id="cTitle"></label>
+    <label>Фон <input type="file" id="cBgFile" accept="image/*"></label>
+    <label>Затемнение <input type="range" id="cDim" min="0" max="0.7" step="0.05"></label>
+    <div class="row">
+      <button class="danger" id="cBgClear">Убрать фон</button>
+    </div>
+    <h4 style="margin-top:8px">Сохранённые календари</h4>
+    <input type="text" id="saveName" placeholder="Название">
+    <button class="primary" id="saveBtn">Сохранить на странице</button>
+    <div class="saved" id="savedList"></div>
+    <div class="row">
+      <button id="cCancel">Отмена</button>
+      <button class="primary" id="cSave">Готово</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if (location.search.includes('edit')) document.body.classList.add('edit');
+const COLORS = ['#ffffff', '#fff4c2', '#d9f7e4', '#dce8ff', '#fbdcef', '#ffe2d1'];
+const SIZE_W = { S: '360px', M: '560px', L: '820px' };
+const KEY = 'calendar_state_v1';
+const LIB = 'calendar_library_v1';
+const now = new Date();
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const dkey = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const clone = o => JSON.parse(JSON.stringify(o));
+const hexToRgba = (hex, a) => {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
+
+function read(k, d) {
+  try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; }
+}
+function write(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+  catch (e) { alert('Не хватает места в хранилище браузера. Попробуйте фото поменьше или удалите что-нибудь из сохранённых.'); return false; }
+}
+
+let st = read(KEY, null) || { size: 'M', title: 'Мой месяц', bg: null, dim: 0.25,
+  year: now.getFullYear(), month: now.getMonth(), days: {} };
+let library = read(LIB, []);
+
+function saveState() { write(KEY, st); }
+
+function compress(file, maxW) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = reject;
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const k = Math.min(1, maxW / img.width);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff';
+        x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function syncControls() {
+  $('title').value = st.title;
+  $('size').value = st.size;
+  $('dim').value = st.dim;
+}
+
+function render() {
+  const cal = $('cal');
+  cal.style.setProperty('--w', SIZE_W[st.size]);
+  cal.style.setProperty('--dim', st.dim);
+  cal.style.backgroundImage = st.bg ? `url("${st.bg}")` : '';
+
+  $('ttl').textContent = st.title;
+  $('month').textContent = new Date(st.year, st.month, 1)
+    .toLocaleDateString('ru', { month: 'long', year: 'numeric' });
+
+  const g = $('grid');
+  g.innerHTML = '';
+  ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].forEach(w => g.append(el('div', 'wd', w)));
+
+  const first = (new Date(st.year, st.month, 1).getDay() + 6) % 7;
+  const count = new Date(st.year, st.month + 1, 0).getDate();
+  const todayKey = dkey(now.getFullYear(), now.getMonth(), now.getDate());
+
+  for (let i = 0; i < first; i++) g.append(el('div', 'day empty'));
+
+  for (let d = 1; d <= count; d++) {
+    const k = dkey(st.year, st.month, d);
+    const data = st.days[k] || {};
+    const c = el('div', 'day' + (k === todayKey ? ' today' : '') + (data.img ? ' has-img' : ''));
+    if (data.color || data.blockAlpha != null) {
+      c.style.backgroundColor = hexToRgba(data.color || '#ffffff', data.blockAlpha ?? 0.4);
+    }
+    if (data.img) c.style.backgroundImage = `url("${data.img}")`;
+    const num = el('div', 'dn', String(d));
+    if (data.numColor || data.numAlpha != null) {
+      num.style.background = hexToRgba(data.numColor || '#ffffff', data.numAlpha ?? 0.85);
+    }
+    c.append(num);
+    if (data.text) c.append(el('div', 'dt', data.text));
+    c.onclick = () => openModal(k, d);
+    g.append(c);
+  }
+}
+
+/* ---------- модалка дня ---------- */
+let editKey = null;
+let draft = {};
+const SW = $('swatches');
+COLORS.forEach(c => {
+  const s = el('span');
+  s.style.background = c;
+  s.dataset.c = c;
+  s.onclick = () => setColor(c);
+  SW.append(s);
+});
+
+function setColor(c) {
+  draft.color = c;
+  $('mColor').value = c;
+  [...SW.children].forEach(s => s.classList.toggle('sel', s.dataset.c === c));
+}
+
+const NSW = $('numSwatches');
+COLORS.forEach(c => {
+  const s = el('span');
+  s.style.background = c;
+  s.dataset.c = c;
+  s.onclick = () => setNumColor(c);
+  NSW.append(s);
+});
+
+function setNumColor(c) {
+  draft.numColor = c;
+  $('mNumColor').value = c;
+  [...NSW.children].forEach(s => s.classList.toggle('sel', s.dataset.c === c));
+}
+
+function openModal(k, d) {
+  editKey = k;
+  const data = st.days[k] || {};
+  draft = {
+    text: data.text || '', color: data.color || '#ffffff', img: data.img || null,
+    blockAlpha: data.blockAlpha ?? 0.4, numColor: data.numColor || '#ffffff', numAlpha: data.numAlpha ?? 0.85
+  };
+  $('mTitle').textContent = new Date(st.year, st.month, d)
+    .toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+  $('mText').value = draft.text;
+  setColor(draft.color);
+  setNumColor(draft.numColor);
+  $('mBlockA').value = draft.blockAlpha;
+  $('mNumA').value = draft.numAlpha;
+  $('mImg').value = '';
+  $('modal').classList.add('open');
+}
+
+function closeModal() { $('modal').classList.remove('open'); }
+
+$('mColor').oninput = e => setColor(e.target.value);
+$('mNumColor').oninput = e => setNumColor(e.target.value);
+$('mBlockA').oninput = e => { draft.blockAlpha = parseFloat(e.target.value); };
+$('mNumA').oninput = e => { draft.numAlpha = parseFloat(e.target.value); };
+$('mText').oninput = e => { draft.text = e.target.value; };
+$('mImg').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  draft.img = await compress(f, 900);
+};
+$('mRemoveImg').onclick = () => { draft.img = null; };
+$('mReset').onclick = () => {
+  delete st.days[editKey];
+  saveState(); closeModal(); render();
+};
+$('mCancel').onclick = closeModal;
+$('mSave').onclick = () => {
+  const text = $('mText').value.trim();
+  const isDefault = draft.color === '#ffffff' && draft.blockAlpha === 0.4 &&
+    draft.numColor === '#ffffff' && draft.numAlpha === 0.85;
+  const isEmpty = !text && !draft.img && isDefault;
+  if (isEmpty) delete st.days[editKey];
+  else st.days[editKey] = {
+    text, color: draft.color, img: draft.img,
+    blockAlpha: draft.blockAlpha, numColor: draft.numColor, numAlpha: draft.numAlpha
+  };
+  saveState(); closeModal(); render();
+};
+$('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+/* ---------- панель ---------- */
+$('title').oninput = e => { st.title = e.target.value; saveState(); render(); };
+$('size').onchange = e => { st.size = e.target.value; saveState(); render(); };
+$('dim').oninput = e => { st.dim = parseFloat(e.target.value); saveState(); render(); };
+$('bgFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  st.bg = await compress(f, 1600);
+  saveState(); render();
+};
+$('bgClear').onclick = () => { st.bg = null; saveState(); render(); };
+
+/* ---------- окно настроек календаря (клик по фону или заголовку) ---------- */
+const calModal = $('calModal');
+let cDraft = {};
+
+function openCalModal() {
+  cDraft = { title: st.title, bg: st.bg, dim: st.dim };
+  $('cTitle').value = cDraft.title;
+  $('cDim').value = cDraft.dim;
+  $('cBgFile').value = '';
+  calModal.classList.add('open');
+}
+function closeCalModal() { calModal.classList.remove('open'); }
+
+$('cal').onclick = e => {
+  if (e.target.closest('.day, .nav, .sub')) return;
+  openCalModal();
+};
+$('cTitle').oninput = e => { cDraft.title = e.target.value; };
+$('cDim').oninput = e => { cDraft.dim = parseFloat(e.target.value); };
+$('cBgFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  cDraft.bg = await compress(f, 1600);
+};
+$('cBgClear').onclick = () => { cDraft.bg = null; };
+$('cCancel').onclick = closeCalModal;
+$('cSave').onclick = () => {
+  st.title = cDraft.title.trim() || 'Мой месяц';
+  st.bg = cDraft.bg;
+  st.dim = cDraft.dim;
+  saveState(); syncControls(); render(); closeCalModal();
+};
+calModal.onclick = e => { if (e.target.id === 'calModal') closeCalModal(); };
+
+$('prev').onclick = () => {
+  st.month--; if (st.month < 0) { st.month = 11; st.year--; }
+  saveState(); render();
+};
+$('next').onclick = () => {
+  st.month++; if (st.month > 11) { st.month = 0; st.year++; }
+  saveState(); render();
+};
+
+/* ---------- библиотека сохранённых ---------- */
+function renderLib() {
+  const L = $('savedList');
+  L.innerHTML = '';
+  if (!library.length) L.append(el('div', 'muted', 'Пока ничего не сохранено'));
+  library.forEach((item, i) => {
+    const row = el('div', 'item');
+    row.append(el('span', null, item.name));
+    const btns = el('div', 'btns');
+    const open = el('button', null, 'Открыть');
+    open.onclick = () => { st = clone(item.data); saveState(); syncControls(); render(); };
+    const del = el('button', 'danger', 'Удалить');
+    del.onclick = () => {
+      if (!confirm(`Удалить «${item.name}»?`)) return;
+      library.splice(i, 1);
+      write(LIB, library);
+      renderLib();
+    };
+    btns.append(open, del);
+    row.append(btns);
+    L.append(row);
+  });
+}
+
+$('saveBtn').onclick = () => {
+  const name = $('saveName').value.trim() || st.title || 'Календарь';
+  library.push({ id: Date.now(), name, data: clone(st) });
+  if (write(LIB, library)) {
+    $('saveName').value = '';
+    renderLib();
+  } else {
+    library.pop();
+  }
+};
+
+/* ---------- старт ---------- */
+syncControls();
+render();
+renderLib();
+</script>
+</body>
+</html>
